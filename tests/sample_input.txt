@@ -1,0 +1,31 @@
+1
+Central 4-Way Intersection
+4
+1
+Northbound Road
+2
+12.5
+0.50
+8
+1
+2
+Southbound Road
+2
+8.0
+0.50
+5
+0
+3
+Eastbound Road
+1
+6.5
+0.45
+3
+0
+4
+Westbound Road
+2
+15.0
+0.55
+10
+2
