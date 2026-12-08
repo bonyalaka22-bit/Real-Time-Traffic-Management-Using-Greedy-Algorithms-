@@ -46,6 +46,21 @@ void testPriorityFormula() {
                lowerDensity, traffic::SchedulerConfig{}));
 }
 
+void testArrivalRateAndSaturationFlowAffectPriority() {
+    const traffic::Road baseline = makeRoad(1, "Baseline", 4, 0, 0, 6.0, 0.5);
+    const traffic::Road higherArrival = makeRoad(2, "Higher Arrival", 4, 0, 0, 12.0, 0.5);
+    const traffic::Road higherCapacity = makeRoad(3, "Higher Capacity", 4, 0, 0, 6.0, 1.0);
+    const traffic::SchedulerConfig config;
+
+    const double baselinePriority =
+        traffic::GreedyScheduler::computeRoadPriority(baseline, config);
+    assert(std::abs(baselinePriority - 20.0) < 1e-9);
+    assert(traffic::GreedyScheduler::computeRoadPriority(higherArrival, config)
+           > baselinePriority);
+    assert(traffic::GreedyScheduler::computeRoadPriority(higherCapacity, config)
+           < baselinePriority);
+}
+
 void testGreedyOrderingAndQueueFields() {
     traffic::Intersection intersection;
     intersection.roads = {
@@ -163,6 +178,7 @@ void testInvalidTrafficAndConfiguration() {
 
 int main() {
     testPriorityFormula();
+    testArrivalRateAndSaturationFlowAffectPriority();
     testGreedyOrderingAndQueueFields();
     testDeterministicTieBreaking();
     testSingleEmptyAndLimitedBudget();
