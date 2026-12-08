@@ -103,6 +103,22 @@ void testDeterministicTieBreaking() {
     }
 }
 
+void testDuplicateRoadIdsUseNameFallback() {
+    traffic::Intersection intersection;
+    intersection.roads = {
+        makeRoad(5, "Zulu", 2, 0, 15, 0.0, 1.0),
+        makeRoad(5, "Alpha", 2, 0, 15, 0.0, 1.0),
+        makeRoad(5, "Beta", 2, 0, 15, 0.0, 1.0)
+    };
+
+    const traffic::SchedulePlan plan =
+        traffic::GreedyScheduler::buildSchedule(intersection);
+    assert(plan.phases.size() == 3);
+    assert(plan.phases[0].roadName == "Alpha");
+    assert(plan.phases[1].roadName == "Beta");
+    assert(plan.phases[2].roadName == "Zulu");
+}
+
 void testSingleEmptyAndLimitedBudget() {
     traffic::Intersection intersection;
     intersection.roads.push_back(
@@ -181,6 +197,7 @@ int main() {
     testArrivalRateAndSaturationFlowAffectPriority();
     testGreedyOrderingAndQueueFields();
     testDeterministicTieBreaking();
+    testDuplicateRoadIdsUseNameFallback();
     testSingleEmptyAndLimitedBudget();
     testInvalidTrafficAndConfiguration();
     std::cout << "All GreedyScheduler unit tests passed!\n";
