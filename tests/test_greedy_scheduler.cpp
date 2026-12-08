@@ -186,6 +186,32 @@ void testGreenCapAndFractionalDischarge() {
     assert(fractional.phases[0].expectedCleared == 3);
 }
 
+void testYellowAccountingAndOverflow() {
+    traffic::Intersection intersection;
+    intersection.roads = {
+        makeRoad(1, "First", 1, 0, 0, 0.0, 1.0),
+        makeRoad(2, "Second", 1, 0, 0, 0.0, 1.0)
+    };
+
+    traffic::SchedulerConfig config;
+    config.totalCycleSeconds = 20;
+    const traffic::SchedulePlan plan =
+        traffic::GreedyScheduler::buildSchedule(intersection, config);
+    assert(plan.phases.size() == 2);
+    assert(plan.totalGreenSec == 20);
+    assert(plan.totalYellowSec == config.yellowSeconds);
+    assert(plan.totalCycleSec == 20 + config.yellowSeconds);
+
+    config.yellowSeconds = std::numeric_limits<int>::max();
+    bool threw = false;
+    try {
+        traffic::GreedyScheduler::buildSchedule(intersection, config);
+    } catch (const std::overflow_error&) {
+        threw = true;
+    }
+    assert(threw);
+}
+
 void testInvalidTrafficAndConfiguration() {
     traffic::Road invalid = makeRoad(1, "Invalid Road", 1, 0, 0, 0.0, 0.0);
     bool threw = false;
@@ -242,6 +268,7 @@ int main() {
     testSingleEmptyAndLimitedBudget();
     testMinimumGreenBudgetBoundary();
     testGreenCapAndFractionalDischarge();
+    testYellowAccountingAndOverflow();
     testInvalidTrafficAndConfiguration();
     std::cout << "All GreedyScheduler unit tests passed!\n";
     return 0;
