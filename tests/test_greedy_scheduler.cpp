@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -302,6 +303,37 @@ void testRejectsRemainingInvalidConfigurationValues() {
     rejectsTiming(invalidCycle);
 }
 
+void testScheduleReportAndStreamState() {
+    traffic::SchedulePlan plan;
+    traffic::SignalPhasePlan phase;
+    phase.roadId = 4;
+    phase.roadName = "Report Road";
+    phase.priorityScore = 12.345;
+    phase.allocatedGreenSec = 10;
+    phase.expectedCleared = 5;
+    phase.hasEmergency = true;
+    plan.phases.push_back(phase);
+    plan.totalGreenSec = 10;
+    plan.totalYellowSec = 0;
+    plan.totalCycleSec = 10;
+
+    const std::ios::fmtflags originalFlags = std::cout.flags();
+    const std::streamsize originalPrecision = std::cout.precision();
+    std::ostringstream output;
+    std::streambuf* originalBuffer = std::cout.rdbuf(output.rdbuf());
+    traffic::GreedyScheduler::printSchedulePlan(plan);
+    std::cout.rdbuf(originalBuffer);
+
+    const std::string report = output.str();
+    assert(report.find("Road #4 [Report Road]") != std::string::npos);
+    assert(report.find("priority=12.35") != std::string::npos);
+    assert(report.find("expected cleared=5") != std::string::npos);
+    assert(report.find("emergency=yes") != std::string::npos);
+    assert(report.find("Green: 10s, Yellow: 0s, Cycle: 10s") != std::string::npos);
+    assert(std::cout.flags() == originalFlags);
+    assert(std::cout.precision() == originalPrecision);
+}
+
 } // namespace
 
 int main() {
@@ -316,6 +348,7 @@ int main() {
     testYellowAccountingAndOverflow();
     testInvalidTrafficAndConfiguration();
     testRejectsRemainingInvalidConfigurationValues();
+    testScheduleReportAndStreamState();
     std::cout << "All GreedyScheduler unit tests passed!\n";
     return 0;
 }
