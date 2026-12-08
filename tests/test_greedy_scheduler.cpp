@@ -164,6 +164,28 @@ void testMinimumGreenBudgetBoundary() {
     assert(exactFit.phases[0].allocatedGreenSec == config.minGreenSeconds);
 }
 
+void testGreenCapAndFractionalDischarge() {
+    traffic::Intersection highDemand;
+    highDemand.roads.push_back(
+        makeRoad(1, "High Demand", 100, 0, 0, 0.0, 0.5));
+    traffic::SchedulerConfig cappedConfig;
+    cappedConfig.maxGreenSeconds = 30;
+    const traffic::SchedulePlan capped =
+        traffic::GreedyScheduler::buildSchedule(highDemand, cappedConfig);
+    assert(capped.phases.size() == 1);
+    assert(capped.phases[0].allocatedGreenSec == 30);
+    assert(capped.phases[0].expectedCleared == 15);
+
+    traffic::Intersection fractionalFlow;
+    fractionalFlow.roads.push_back(
+        makeRoad(2, "Fractional Flow", 3, 0, 0, 0.0, 0.45));
+    const traffic::SchedulePlan fractional =
+        traffic::GreedyScheduler::buildSchedule(fractionalFlow);
+    assert(fractional.phases.size() == 1);
+    assert(fractional.phases[0].allocatedGreenSec == 10);
+    assert(fractional.phases[0].expectedCleared == 3);
+}
+
 void testInvalidTrafficAndConfiguration() {
     traffic::Road invalid = makeRoad(1, "Invalid Road", 1, 0, 0, 0.0, 0.0);
     bool threw = false;
@@ -219,6 +241,7 @@ int main() {
     testDuplicateRoadIdsUseNameFallback();
     testSingleEmptyAndLimitedBudget();
     testMinimumGreenBudgetBoundary();
+    testGreenCapAndFractionalDischarge();
     testInvalidTrafficAndConfiguration();
     std::cout << "All GreedyScheduler unit tests passed!\n";
     return 0;
