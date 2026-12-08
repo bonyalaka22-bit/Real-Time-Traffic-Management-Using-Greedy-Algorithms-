@@ -1,6 +1,6 @@
-# Real-Time Traffic Management System (C++ Architecture & Initial Structure)
+# Real-Time Traffic Management System (C++17)
 
-Initial system architecture, intersection/road/vehicle data models, workflow flowchart, and compilable C++17 project skeleton for the **Real-Time Traffic Management System** using a Greedy Scheduling Algorithm.
+The project models an intersection and generates an ordered signal schedule using a greedy traffic-priority algorithm. The scheduler analyzes queued vehicles, arrival rates, road discharge capacity, and emergency vehicles, then selects roads using an STL priority queue.
 
 ---
 
@@ -15,10 +15,10 @@ Traffic-Management-System/
 │   ├── traffic_light.h          # SignalState, RoadSignalStatus, TrafficLightController
 │   └── waiting_time.h           # WaitingStats, StrategyComparison, WaitingTimeAnalyzer
 │
-├── src/                         # Initial C++ skeleton stubs (ready for team implementation)
+├── src/
 │   ├── main.cpp                 # Pipeline entry point wiring all 4 components
 │   ├── traffic_data.cpp
-│   ├── greedy_algorithm.cpp
+│   ├── greedy_algorithm.cpp     # Priority scoring and priority-queue scheduler
 │   ├── traffic_light.cpp
 │   └── waiting_time.cpp
 │
@@ -27,7 +27,9 @@ Traffic-Management-System/
 │   └── project_report.md        # Architecture, intersection model & component contracts
 │
 ├── tests/
-│   └── test_cases.md            # Planned verification checklist for team modules
+│   ├── test_cases.md
+│   ├── test_greedy_scheduler.cpp
+│   └── test_traffic_data.cpp
 │
 └── README.md
 ```
@@ -43,10 +45,19 @@ Traffic-Management-System/
 
 ---
 
-## Build Check (Skeleton)
+## Build and Tests
 
 ```bash
-g++ -std=c++17 -Wall -Wextra -Iinclude src/main.cpp src/traffic_data.cpp src/greedy_algorithm.cpp src/traffic_light.cpp src/waiting_time.cpp -o traffic_system
+# Full application
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude src/main.cpp src/traffic_data.cpp src/greedy_algorithm.cpp src/traffic_light.cpp src/waiting_time.cpp -o traffic_system
+
+# Greedy scheduler tests
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_greedy_scheduler.cpp src/greedy_algorithm.cpp src/traffic_data.cpp -o test_greedy_scheduler
+./test_greedy_scheduler
+
+# Traffic data tests
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_traffic_data.cpp src/traffic_data.cpp -o test_traffic_data
+./test_traffic_data
 ```
 
-See [docs/project_report.md](docs/project_report.md) for the complete architecture design and [docs/flowchart.png](docs/flowchart.png) for the system workflow.
+See [docs/project_report.md](docs/project_report.md) for the priority formula, tie-breaking rules, complexity, and sample schedule. The traffic-light controller and waiting-time analyzer remain separate unfinished components.
