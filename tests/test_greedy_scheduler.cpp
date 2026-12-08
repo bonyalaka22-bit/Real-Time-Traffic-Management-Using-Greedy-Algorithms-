@@ -1,0 +1,172 @@
+#include "greedy_algorithm.h"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+traffic::Road makeRoad(int id,
+                       const std::string& name,
+                       int queued,
+                       int emergency,
+                       int waitSeconds,
+                       double arrivalRate,
+                       double saturationFlow) {
+    traffic::Road road;
+    road.roadId = id;
+    road.name = name;
+    road.arrivalRatePerMin = arrivalRate;
+    road.saturationFlowPerSec = saturationFlow;
+    for (int i = 0; i < queued; ++i) {
+        traffic::Vehicle vehicle;
+        vehicle.id = i + 1;
+        vehicle.type = i < emergency ? traffic::VehicleType::EMERGENCY
+                                     : traffic::VehicleType::CAR;
+        vehicle.waitTimeSec = waitSeconds;
+        road.vehicles.push_back(vehicle);
+    }
+    return road;
+}
+
+void testPriorityFormula() {
+    const traffic::Road road = makeRoad(1, "Main Road", 6, 1, 25, 12.0, 0.5);
+    const double priority = traffic::GreedyScheduler::computeRoadPriority(
+        road, traffic::SchedulerConfig{});
+    assert(std::abs(priority - 1036.0) < 1e-9);
+
+    const traffic::Road higherDensity = makeRoad(2, "Busy Road", 10, 0, 5, 0.0, 0.5);
+    const traffic::Road lowerDensity = makeRoad(3, "Quiet Road", 5, 0, 5, 0.0, 0.5);
+    assert(traffic::GreedyScheduler::computeRoadPriority(
+               higherDensity, traffic::SchedulerConfig{})
+           > traffic::GreedyScheduler::computeRoadPriority(
+               lowerDensity, traffic::SchedulerConfig{}));
+}
+
+void testGreedyOrderingAndQueueFields() {
+    traffic::Intersection intersection;
+    intersection.roads = {
+        makeRoad(1, "Regular Road", 8, 0, 30, 0.0, 1.0),
+        makeRoad(2, "Emergency Road", 1, 1, 5, 0.0, 1.0),
+        makeRoad(3, "Empty Road", 0, 0, 0, 0.0, 1.0)
+    };
+
+    const traffic::SchedulePlan plan =
+        traffic::GreedyScheduler::buildSchedule(intersection);
+    assert(plan.phases.size() == 2);
+    assert(plan.phases[0].roadId == 2);
+    assert(plan.phases[0].hasEmergency);
+    assert(plan.phases[1].roadId == 1);
+    assert(!plan.phases[1].hasEmergency);
+    assert(plan.phases[0].expectedCleared == 1);
+    assert(plan.totalGreenSec <= traffic::SchedulerConfig{}.totalCycleSeconds);
+    assert(plan.totalCycleSec == plan.totalGreenSec + plan.totalYellowSec);
+}
+
+void testDeterministicTieBreaking() {
+    traffic::Intersection intersection;
+    intersection.roads = {
+        makeRoad(1, "First by ID", 3, 0, 10, 0.0, 1.0),
+        makeRoad(9, "Longest Wait", 3, 0, 40, 0.0, 1.0),
+        makeRoad(3, "Second by ID", 3, 0, 40, 0.0, 1.0)
+    };
+
+    const traffic::SchedulePlan plan =
+        traffic::GreedyScheduler::buildSchedule(intersection);
+    assert(plan.phases.size() == 3);
+    assert(plan.phases[0].roadId == 3);
+    assert(plan.phases[1].roadId == 9);
+    assert(plan.phases[2].roadId == 1);
+
+    const traffic::SchedulePlan repeated =
+        traffic::GreedyScheduler::buildSchedule(intersection);
+    for (std::size_t i = 0; i < plan.phases.size(); ++i) {
+        assert(plan.phases[i].roadId == repeated.phases[i].roadId);
+    }
+}
+
+void testSingleEmptyAndLimitedBudget() {
+    traffic::Intersection intersection;
+    intersection.roads.push_back(
+        makeRoad(7, "Only Road", 2, 0, 0, 0.0, 1.0));
+    const traffic::SchedulePlan single =
+        traffic::GreedyScheduler::buildSchedule(intersection);
+    assert(single.phases.size() == 1);
+    assert(single.phases[0].roadId == 7);
+    assert(single.totalYellowSec == 0);
+
+    const traffic::SchedulePlan empty =
+        traffic::GreedyScheduler::buildSchedule(traffic::Intersection{});
+    assert(empty.phases.empty());
+    assert(empty.totalGreenSec == 0);
+
+    intersection.roads.push_back(
+        makeRoad(8, "Second Road", 1, 0, 0, 0.0, 1.0));
+    traffic::SchedulerConfig shortCycle;
+    shortCycle.totalCycleSeconds = 15;
+    const traffic::SchedulePlan limited =
+        traffic::GreedyScheduler::buildSchedule(intersection, shortCycle);
+    assert(limited.phases.size() == 1);
+    assert(limited.phases[0].roadId == 7);
+    assert(limited.totalGreenSec == 10);
+}
+
+void testInvalidTrafficAndConfiguration() {
+    traffic::Road invalid = makeRoad(1, "Invalid Road", 1, 0, 0, 0.0, 0.0);
+    bool threw = false;
+    try {
+        traffic::GreedyScheduler::computeRoadPriority(
+            invalid, traffic::SchedulerConfig{});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    assert(threw);
+
+    invalid.saturationFlowPerSec = 1.0;
+    invalid.arrivalRatePerMin = std::numeric_limits<double>::quiet_NaN();
+    threw = false;
+    try {
+        traffic::GreedyScheduler::computeRoadPriority(
+            invalid, traffic::SchedulerConfig{});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    assert(threw);
+
+    invalid.arrivalRatePerMin = 0.0;
+    invalid.vehicles[0].waitTimeSec = -1;
+    threw = false;
+    try {
+        traffic::GreedyScheduler::buildSchedule(
+            traffic::Intersection{"Invalid", {invalid}, -1, 0});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    assert(threw);
+
+    traffic::SchedulerConfig invalidConfig;
+    invalidConfig.minGreenSeconds = 0;
+    threw = false;
+    try {
+        traffic::GreedyScheduler::buildSchedule(
+            traffic::Intersection{}, invalidConfig);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    assert(threw);
+}
+
+} // namespace
+
+int main() {
+    testPriorityFormula();
+    testGreedyOrderingAndQueueFields();
+    testDeterministicTieBreaking();
+    testSingleEmptyAndLimitedBudget();
+    testInvalidTrafficAndConfiguration();
+    std::cout << "All GreedyScheduler unit tests passed!\n";
+    return 0;
+}
