@@ -145,6 +145,25 @@ void testSingleEmptyAndLimitedBudget() {
     assert(limited.totalGreenSec == 10);
 }
 
+void testMinimumGreenBudgetBoundary() {
+    traffic::Intersection intersection;
+    intersection.roads.push_back(
+        makeRoad(4, "Boundary Road", 1, 0, 0, 0.0, 1.0));
+
+    traffic::SchedulerConfig config;
+    config.totalCycleSeconds = config.minGreenSeconds - 1;
+    const traffic::SchedulePlan tooShort =
+        traffic::GreedyScheduler::buildSchedule(intersection, config);
+    assert(tooShort.phases.empty());
+    assert(tooShort.totalGreenSec == 0);
+
+    config.totalCycleSeconds = config.minGreenSeconds;
+    const traffic::SchedulePlan exactFit =
+        traffic::GreedyScheduler::buildSchedule(intersection, config);
+    assert(exactFit.phases.size() == 1);
+    assert(exactFit.phases[0].allocatedGreenSec == config.minGreenSeconds);
+}
+
 void testInvalidTrafficAndConfiguration() {
     traffic::Road invalid = makeRoad(1, "Invalid Road", 1, 0, 0, 0.0, 0.0);
     bool threw = false;
@@ -199,6 +218,7 @@ int main() {
     testDeterministicTieBreaking();
     testDuplicateRoadIdsUseNameFallback();
     testSingleEmptyAndLimitedBudget();
+    testMinimumGreenBudgetBoundary();
     testInvalidTrafficAndConfiguration();
     std::cout << "All GreedyScheduler unit tests passed!\n";
     return 0;
