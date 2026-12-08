@@ -257,6 +257,51 @@ void testInvalidTrafficAndConfiguration() {
     assert(threw);
 }
 
+void testRejectsRemainingInvalidConfigurationValues() {
+    traffic::Road negativeRate = makeRoad(1, "Negative Rate", 1, 0, 0, -1.0, 1.0);
+    bool threw = false;
+    try {
+        traffic::GreedyScheduler::computeRoadPriority(
+            negativeRate, traffic::SchedulerConfig{});
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    assert(threw);
+
+    const traffic::Road validRoad = makeRoad(2, "Valid", 1, 0, 0, 0.0, 1.0);
+    traffic::SchedulerConfig invalidWeight;
+    invalidWeight.emergencyWeight = std::numeric_limits<double>::quiet_NaN();
+    threw = false;
+    try {
+        traffic::GreedyScheduler::computeRoadPriority(validRoad, invalidWeight);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    assert(threw);
+
+    const auto rejectsTiming = [](const traffic::SchedulerConfig& config) {
+        bool invalid = false;
+        try {
+            traffic::GreedyScheduler::buildSchedule(traffic::Intersection{}, config);
+        } catch (const std::invalid_argument&) {
+            invalid = true;
+        }
+        assert(invalid);
+    };
+
+    traffic::SchedulerConfig invalidMax;
+    invalidMax.maxGreenSeconds = invalidMax.minGreenSeconds - 1;
+    rejectsTiming(invalidMax);
+
+    traffic::SchedulerConfig invalidYellow;
+    invalidYellow.yellowSeconds = -1;
+    rejectsTiming(invalidYellow);
+
+    traffic::SchedulerConfig invalidCycle;
+    invalidCycle.totalCycleSeconds = -1;
+    rejectsTiming(invalidCycle);
+}
+
 } // namespace
 
 int main() {
@@ -270,6 +315,7 @@ int main() {
     testGreenCapAndFractionalDischarge();
     testYellowAccountingAndOverflow();
     testInvalidTrafficAndConfiguration();
+    testRejectsRemainingInvalidConfigurationValues();
     std::cout << "All GreedyScheduler unit tests passed!\n";
     return 0;
 }
