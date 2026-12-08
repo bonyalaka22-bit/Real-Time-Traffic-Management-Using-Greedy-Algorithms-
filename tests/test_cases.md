@@ -23,10 +23,11 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_traffic_data.cpp src/t
 
 - Priority scoring from queued vehicles, arrival rate, saturation flow, and emergency vehicles.
 - Greedy ordering across roads with different priorities.
-- Deterministic equal-score handling by longest wait and road ID.
+- Deterministic equal-score handling by longest wait, road ID, and road name.
 - A single road, an empty intersection, and roads with no queued vehicles.
-- Green budget limits and expected vehicle clearances.
-- Rejection of invalid road data and timing configuration.
+- Minimum and maximum green allocation, insufficient budget, and fractional vehicle clearances.
+- Yellow intervals, cycle-duration overflow, and rejection of invalid road data and timing configuration.
+- Formatted schedule output and preservation of the caller's output stream settings.
 
 Build and run:
 

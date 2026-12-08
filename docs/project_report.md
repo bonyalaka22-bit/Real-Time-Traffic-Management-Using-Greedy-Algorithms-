@@ -156,11 +156,12 @@ For `R` roads with queued vehicles and `V` queued vehicles in total, analysis ta
 For `tests/sample_input.txt`, the calculated order is Westbound, Northbound, Eastbound, Southbound. Rounded scores and phase allocations are:
 
 ```text
-1. Westbound Road  priority=2045.45  green=19s  expected cleared=10
-2. Northbound Road priority=1041.00  green=16s  expected cleared=8
-3. Eastbound Road  priority=1021.11  green=10s  expected cleared=3
-4. Southbound Road priority=26.00    green=10s  expected cleared=5
-Green: 55s, Yellow: 9s, Cycle: 64s
+[GreedyScheduler] Planned phases: 4
+  1. Road #4 [Westbound Road] priority=2045.45, green=19s, expected cleared=10, emergency=yes
+  2. Road #1 [Northbound Road] priority=1041.00, green=16s, expected cleared=8, emergency=no
+  3. Road #3 [Eastbound Road] priority=1021.11, green=10s, expected cleared=3, emergency=yes
+  4. Road #2 [Southbound Road] priority=26.00, green=10s, expected cleared=5, emergency=no
+  Green: 55s, Yellow: 9s, Cycle: 64s
 ```
 
 Build and run the focused scheduler tests:
