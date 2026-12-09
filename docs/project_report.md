@@ -102,9 +102,11 @@ flowchart LR
 1. **Input (`TrafficDataManager` -> `GreedyScheduler`)**:
    `TrafficDataManager` supplies a validated `Intersection` containing each `Road` and its queued `Vehicle` list.
 2. **Scheduling (`GreedyScheduler`)**:
-   - Calls `computeRoadPriority(road, config)` for every `Road` with queued or emergency vehicles.
-   - Sorts roads in descending greedy priority order (emergency vehicles preempt via `emergencyWeight`, followed by high queue density and arrival rate).
-   - Allocates `allocatedGreenSec` per road within `[minGreenSeconds, maxGreenSeconds]` and packages the ordered list into a `SchedulePlan`.
+   - Analyzes each road with a non-empty queue.
+   - Inserts roads into a C++ STL `priority_queue` ordered by calculated priority.
+   - Repeatedly selects the current highest-priority road while the green-time budget can accommodate its minimum green phase.
+   - Allocates green time from the queued vehicles and road saturation flow, bounded by `[minGreenSeconds, maxGreenSeconds]`.
+   - Packages selected roads and their expected queue clearances into an ordered `SchedulePlan`.
 3. **Evaluation (`GreedyScheduler` + `TrafficDataManager` -> `WaitingTimeAnalyzer`)**:
    Before queues are mutated, `WaitingTimeAnalyzer::compare(intersection, plan, config)` compares a static round-robin baseline against the `SchedulePlan` to produce `StrategyComparison`.
 4. **Actuation (`GreedyScheduler` -> `TrafficLightController` -> `Intersection`)**:
@@ -121,7 +123,52 @@ flowchart LR
 ## 7. Team Implementation Guide
 
 Each team member can pick up an independent `.cpp` file using the locked headers in `include/`:
-- **Data Module** (`src/traffic_data.cpp`): Implement interactive/sensor vehicle loading in `loadFromInput()`.
-- **Algorithm Module** (`src/greedy_algorithm.cpp`): Implement `computeRoadPriority()` and `buildSchedule()`.
+- **Data Module** (`src/traffic_data.cpp`): Implements intersection creation, input loading, validation, and reporting.
+- **Algorithm Module** (`src/greedy_algorithm.cpp`): Implements `computeRoadPriority()` and `buildSchedule()` with priority-queue selection.
 - **Controller Module** (`src/traffic_light.cpp`): Implement phase transitions and queue dequeuing in `executeCycle()`.
 - **Metrics Module** (`src/waiting_time.cpp`): Implement `evaluateFixedTime()`, `evaluateGreedy()`, and `compare()`.
+
+## 8. Implemented Greedy Scheduler
+
+### Priority formula
+
+For each non-empty road, the scheduler calculates:
+
+```text
+priority = (queuedVehicles + arrivalRatePerMin) / saturationFlowPerSec
+           + emergencyWeight * emergencyVehicleCount
+```
+
+The arrival rate represents expected vehicle-equivalent demand over the next minute. Dividing by saturation flow converts demand to estimated seconds of service workload. Every emergency vehicle adds the configured emergency bonus (1000 by default), so emergency demand strongly increases urgency. A higher score means a road should be served sooner.
+
+### Priority queue and ties
+
+Roads are inserted into an STL `std::priority_queue`; the scheduler repeatedly removes its highest-priority entry to create the ordered phases. For equal scores it prefers the road with the longest individual wait, then the lower road ID, lexicographically lower name, and original input order. This fully deterministic tie-breaker keeps distinct roads in the queue.
+
+Each phase requests enough green time to clear its current queue at the road's saturation flow, bounded by the configured minimum and maximum. The highest-ranked roads are scheduled until the green budget cannot fit another minimum phase. Yellow clearance is counted only between phases.
+
+### Complexity
+
+For `R` roads with queued vehicles and `V` queued vehicles in total, analysis takes `O(V)`, priority-queue insertion and retrieval take `O(R log R)`, and extra space is `O(R)`. The complete scheduler therefore runs in `O(V + R log R)` time and `O(R)` extra space.
+
+### Example schedule
+
+For `tests/sample_input.txt`, the calculated order is Westbound, Northbound, Eastbound, Southbound. Rounded scores and phase allocations are:
+
+```text
+[GreedyScheduler] Planned phases: 4
+  1. Road #4 [Westbound Road] priority=2045.45, green=19s, expected cleared=10, emergency=yes
+  2. Road #1 [Northbound Road] priority=1041.00, green=16s, expected cleared=8, emergency=no
+  3. Road #3 [Eastbound Road] priority=1021.11, green=10s, expected cleared=3, emergency=yes
+  4. Road #2 [Southbound Road] priority=26.00, green=10s, expected cleared=5, emergency=no
+  Green: 55s, Yellow: 9s, Cycle: 64s
+```
+
+Build and run the focused scheduler tests:
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_greedy_scheduler.cpp src/greedy_algorithm.cpp src/traffic_data.cpp -o test_greedy_scheduler
+./test_greedy_scheduler
+```
+
+The `TrafficLightController` and `WaitingTimeAnalyzer` still contain their own TODO stubs; this scheduler produces the `SchedulePlan` consumed by those existing integration points but does not implement those separate components.

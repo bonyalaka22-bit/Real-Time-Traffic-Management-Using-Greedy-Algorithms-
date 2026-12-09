@@ -53,12 +53,20 @@ struct SchedulePlan {
 class GreedyScheduler {
 public:
     /**
-     * @brief Computes the greedy priority score for a single road.
+     * @brief Scores current and near-term demand, adjusted for discharge capacity
+     *        and boosted per emergency vehicle.
+     *
+     * The score is (queued vehicles + expected arrivals in one minute) /
+     * saturation flow per second + emergencyWeight * emergency vehicle count.
+     * Invalid traffic values or an invalid emergency weight throw an exception.
      */
     static double computeRoadPriority(const Road& road, const SchedulerConfig& config);
 
     /**
-     * @brief Generates an ordered SchedulePlan for the given intersection.
+     * @brief Generates a priority-queue-ordered SchedulePlan for the intersection.
+     *
+     * Equal scores are resolved by longest wait, then ascending road ID, road
+     * name, and original input order. Roads without queued vehicles are omitted.
      */
     static SchedulePlan buildSchedule(const Intersection& intersection,
                                       const SchedulerConfig& config = SchedulerConfig{});
