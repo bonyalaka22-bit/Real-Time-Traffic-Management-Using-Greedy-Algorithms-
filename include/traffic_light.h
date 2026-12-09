@@ -30,7 +30,9 @@ struct RoadSignalStatus {
  *
  * Interaction Contract:
  *  - Receives the ordered `SchedulePlan` from `GreedyScheduler`.
+ *  - Serves one scheduled road at a time, keeping all other roads RED.
  *  - Transitions each scheduled road through GREEN -> YELLOW -> RED.
+ *  - Uses each phase's allocated green duration and the supplied yellow duration.
  *  - Mutates the `Intersection` road queues as vehicles discharge.
  */
 class TrafficLightController {

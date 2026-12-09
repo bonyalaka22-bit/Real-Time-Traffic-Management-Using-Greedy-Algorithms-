@@ -29,6 +29,7 @@ Traffic-Management-System/
 ├── tests/
 │   ├── test_cases.md
 │   ├── test_greedy_scheduler.cpp
+│   ├── test_traffic_light.cpp
 │   └── test_traffic_data.cpp
 │
 └── README.md
@@ -60,4 +61,11 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_traffic_data.cpp src/t
 ./test_traffic_data
 ```
 
-See [docs/project_report.md](docs/project_report.md) for the priority formula, tie-breaking rules, complexity, and sample schedule. The traffic-light controller and waiting-time analyzer remain separate unfinished components.
+See [docs/project_report.md](docs/project_report.md) for the priority formula, tie-breaking rules, complexity, and sample schedule. The waiting-time analyzer remains a separate unfinished component.
+
+The application demonstrates signal changes by printing the status of every road as each scheduled phase moves through GREEN, YELLOW, and RED. Green time comes from each phase in the greedy schedule; yellow clearance is supplied to `TrafficLightController::executeCycle`.
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_traffic_light.cpp src/traffic_light.cpp src/traffic_data.cpp -o test_traffic_light
+./test_traffic_light
+```
