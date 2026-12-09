@@ -4,6 +4,7 @@
 #include "waiting_time.h"
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <iostream>
 #include <string>
 
@@ -43,30 +44,37 @@ int promptInputMode() {
 } // namespace
 
 int main() {
-    std::cout << "=== Real-Time Traffic Management System ===\n";
+    try {
+        std::cout << "=== Real-Time Traffic Management System ===\n";
 
-    // 1. Initialize Traffic Intersection Model (TrafficDataManager)
-    const int mode = promptInputMode();
-    traffic::Intersection intersection =
-        (mode == 1) ? traffic::TrafficDataManager::loadFromInput()
-                    : traffic::TrafficDataManager::createDefaultIntersection();
-    traffic::TrafficDataManager::validateIntersection(intersection);
-    std::cout << "\n--- Current Intersection Traffic Summary ---\n";
-    traffic::TrafficDataManager::printIntersectionState(intersection);
-    std::cout << "\n";
+        // 1. Initialize Traffic Intersection Model (TrafficDataManager)
+        const int mode = promptInputMode();
+        traffic::Intersection intersection =
+            (mode == 1) ? traffic::TrafficDataManager::loadFromInput()
+                        : traffic::TrafficDataManager::createDefaultIntersection();
+        traffic::TrafficDataManager::validateIntersection(intersection);
+        std::cout << "\n--- Current Intersection Traffic Summary ---\n";
+        traffic::TrafficDataManager::printIntersectionState(intersection);
+        std::cout << "\n";
 
-    // 2. Generate Greedy Signal Plan (GreedyScheduler)
-    const traffic::SchedulerConfig config;
-    const traffic::SchedulePlan plan = traffic::GreedyScheduler::buildSchedule(intersection, config);
-    traffic::GreedyScheduler::printSchedulePlan(plan);
+        // 2. Generate Greedy Signal Plan (GreedyScheduler)
+        const traffic::SchedulerConfig config;
+        const traffic::SchedulePlan plan = traffic::GreedyScheduler::buildSchedule(intersection, config);
+        traffic::GreedyScheduler::printSchedulePlan(plan);
 
-    // 3. Evaluate Waiting Time Comparison (WaitingTimeAnalyzer)
-    const traffic::StrategyComparison report =
-        traffic::WaitingTimeAnalyzer::compare(intersection, plan, config);
+        // 3. Evaluate Waiting Time Comparison (WaitingTimeAnalyzer)
+        const traffic::StrategyComparison report =
+            traffic::WaitingTimeAnalyzer::compare(intersection, plan, config);
 
-    // 4. Execute Signal Cycle (TrafficLightController)
-    traffic::TrafficLightController::executeCycle(intersection, plan, config.yellowSeconds);
-    traffic::WaitingTimeAnalyzer::printReport(report);
+        // 4. Execute Signal Cycle (TrafficLightController)
+        traffic::TrafficLightController::executeCycle(intersection, plan, config.yellowSeconds);
+        std::cout << "\n--- Post-Cycle Intersection Traffic Summary ---\n";
+        traffic::TrafficDataManager::printIntersectionState(intersection);
 
-    return 0;
+        traffic::WaitingTimeAnalyzer::printReport(report);
+        return 0;
+    } catch (const std::exception& ex) {
+        std::cerr << "[Error] " << ex.what() << "\n";
+        return 1;
+    }
 }

@@ -5,6 +5,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 namespace traffic {
 
@@ -72,6 +73,75 @@ double computeRoadWaitTotal(const Road& road,
 }
 
 /**
+ * @brief Validate scheduler timing parameters used in wait-time evaluation.
+ */
+void validateConfig(const SchedulerConfig& config) {
+    if (config.totalCycleSeconds < 0
+        || config.minGreenSeconds <= 0
+        || config.maxGreenSeconds < config.minGreenSeconds
+        || config.yellowSeconds < 0) {
+        throw std::invalid_argument("scheduler timing configuration is invalid");
+    }
+}
+
+/**
+ * @brief Validate road saturation flow before dividing by it.
+ */
+void validateRoadFlow(const Road& road) {
+    if (!std::isfinite(road.saturationFlowPerSec) || road.saturationFlowPerSec <= 0.0) {
+        throw std::invalid_argument("road saturation flow must be finite and positive");
+    }
+}
+
+/**
+ * @brief Compute the maximum wait time (rounded up to whole seconds) experienced
+ *        by any vehicle on a served road during a green window.
+ */
+int computeRoadMaxWait(const Road& road,
+                       int greenSeconds,
+                       double timeBeforeGreen,
+                       int cleared) {
+    const int queueSize = road.queuedCount();
+    if (queueSize <= 0) {
+        return 0;
+    }
+
+    if (cleared >= queueSize && road.saturationFlowPerSec > 0.0) {
+        const double clearanceDuration = std::min(
+            static_cast<double>(greenSeconds),
+            static_cast<double>(cleared) / road.saturationFlowPerSec);
+        return static_cast<int>(std::ceil(timeBeforeGreen + clearanceDuration));
+    }
+
+    return static_cast<int>(
+        std::ceil(timeBeforeGreen + static_cast<double>(greenSeconds)));
+}
+
+/**
+ * @brief Match a scheduled phase to an unscheduled road index, preferring an exact
+ *        (roadId, roadName) match and falling back to roadId when name is omitted.
+ */
+std::size_t findUnscheduledRoadIndex(const Intersection& intersection,
+                                     const SignalPhasePlan& phase,
+                                     const std::vector<bool>& scheduledRoads) {
+    for (std::size_t i = 0; i < intersection.roads.size(); ++i) {
+        if (!scheduledRoads[i]
+            && intersection.roads[i].roadId == phase.roadId
+            && intersection.roads[i].name == phase.roadName) {
+            return i;
+        }
+    }
+    if (phase.roadName.empty()) {
+        for (std::size_t i = 0; i < intersection.roads.size(); ++i) {
+            if (!scheduledRoads[i] && intersection.roads[i].roadId == phase.roadId) {
+                return i;
+            }
+        }
+    }
+    return intersection.roads.size();
+}
+
+/**
  * @brief Clamp a value into [lo, hi], returning lo when lo > hi.
  */
 int clamp(int value, int lo, int hi) {
@@ -89,6 +159,7 @@ int clamp(int value, int lo, int hi) {
 
 WaitingStats WaitingTimeAnalyzer::evaluateFixedTime(const Intersection& intersection,
                                                     const SchedulerConfig& config) {
+    validateConfig(config);
     WaitingStats stats;
 
     const int roadCount = static_cast<int>(intersection.roads.size());
@@ -108,6 +179,7 @@ WaitingStats WaitingTimeAnalyzer::evaluateFixedTime(const Intersection& intersec
 
     for (int roadIdx = 0; roadIdx < roadCount; ++roadIdx) {
         const Road& road = intersection.roads[static_cast<std::size_t>(roadIdx)];
+        validateRoadFlow(road);
 
         // In a round-robin schedule the road at position i waits for all
         // preceding roads' green windows plus i yellow intervals.
@@ -122,12 +194,10 @@ WaitingStats WaitingTimeAnalyzer::evaluateFixedTime(const Intersection& intersec
         totalWait += roadWait;
         totalVehicles += road.queuedCount();
 
-        // Max wait is approximated as the wait of the last vehicle in the
-        // queue: it departs after the entire green window (or remains queued).
         if (road.queuedCount() > 0) {
-            const int lastVehicleWait = static_cast<int>(
-                std::ceil(timeBeforeGreen + static_cast<double>(greenPerRoad)));
-            maxWait = std::max(maxWait, lastVehicleWait);
+            maxWait = std::max(
+                maxWait,
+                computeRoadMaxWait(road, greenPerRoad, timeBeforeGreen, cleared));
         }
     }
 
@@ -146,16 +216,18 @@ WaitingStats WaitingTimeAnalyzer::evaluateFixedTime(const Intersection& intersec
 WaitingStats WaitingTimeAnalyzer::evaluateGreedy(const Intersection& intersection,
                                                  const SchedulePlan& plan,
                                                  const SchedulerConfig& config) {
-    (void)config; // config already baked into plan
+    validateConfig(config);
     WaitingStats stats;
 
     if (plan.phases.empty()) {
         // No scheduled phases; count all vehicles as still waiting the full
         // cycle with no service.
         for (const Road& road : intersection.roads) {
+            validateRoadFlow(road);
             stats.totalVehicles += road.queuedCount();
         }
-        stats.maxWaitSeconds = config.totalCycleSeconds;
+        stats.maxWaitSeconds =
+            (stats.totalVehicles > 0) ? config.totalCycleSeconds : 0;
         stats.totalWaitSeconds =
             static_cast<double>(stats.totalVehicles) * config.totalCycleSeconds;
         stats.averageWaitSeconds =
@@ -165,44 +237,37 @@ WaitingStats WaitingTimeAnalyzer::evaluateGreedy(const Intersection& intersectio
         return stats;
     }
 
-    // Build a lookup from roadId -> Road* for quick access.
-    // (Roads not in the plan have no green phase this cycle.)
     double accumulatedTime = 0.0; // time elapsed before the current phase turns green
     double totalWait = 0.0;
     int totalVehicles = 0;
     int maxWait = 0;
 
-    // Track which road IDs appear in the plan.
+    std::vector<bool> scheduledRoads(intersection.roads.size(), false);
     for (std::size_t i = 0; i < plan.phases.size(); ++i) {
         const SignalPhasePlan& phase = plan.phases[i];
+        if (phase.allocatedGreenSec <= 0) {
+            throw std::invalid_argument("green duration must be positive");
+        }
 
-        // Find the matching road in the intersection.
-        const Road* roadPtr = nullptr;
-        for (const Road& road : intersection.roads) {
-            if (road.roadId == phase.roadId) {
-                roadPtr = &road;
-                break;
+        const std::size_t matchedIdx =
+            findUnscheduledRoadIndex(intersection, phase, scheduledRoads);
+        if (matchedIdx < intersection.roads.size()) {
+            scheduledRoads[matchedIdx] = true;
+            const Road& road = intersection.roads[matchedIdx];
+            validateRoadFlow(road);
+
+            int cleared = 0;
+            const double roadWait = computeRoadWaitTotal(
+                road, phase.allocatedGreenSec, accumulatedTime, cleared);
+
+            totalWait += roadWait;
+            totalVehicles += road.queuedCount();
+
+            if (road.queuedCount() > 0) {
+                maxWait = std::max(
+                    maxWait,
+                    computeRoadMaxWait(road, phase.allocatedGreenSec, accumulatedTime, cleared));
             }
-        }
-
-        if (roadPtr == nullptr) {
-            // Phase references a road not present; advance time and skip.
-            accumulatedTime += static_cast<double>(phase.allocatedGreenSec)
-                             + static_cast<double>(config.yellowSeconds);
-            continue;
-        }
-
-        int cleared = 0;
-        const double roadWait =
-            computeRoadWaitTotal(*roadPtr, phase.allocatedGreenSec, accumulatedTime, cleared);
-
-        totalWait += roadWait;
-        totalVehicles += roadPtr->queuedCount();
-
-        if (roadPtr->queuedCount() > 0) {
-            const int lastVehicleWait = static_cast<int>(
-                std::ceil(accumulatedTime + static_cast<double>(phase.allocatedGreenSec)));
-            maxWait = std::max(maxWait, lastVehicleWait);
         }
 
         // Advance time: green phase + yellow clearance (no yellow after last phase).
@@ -214,15 +279,10 @@ WaitingStats WaitingTimeAnalyzer::evaluateGreedy(const Intersection& intersectio
 
     // Vehicles on roads that received no phase this cycle waited the full
     // cycle duration.
-    for (const Road& road : intersection.roads) {
-        bool scheduled = false;
-        for (const SignalPhasePlan& phase : plan.phases) {
-            if (phase.roadId == road.roadId) {
-                scheduled = true;
-                break;
-            }
-        }
-        if (!scheduled) {
+    for (std::size_t r = 0; r < intersection.roads.size(); ++r) {
+        if (!scheduledRoads[r]) {
+            const Road& road = intersection.roads[r];
+            validateRoadFlow(road);
             const int count = road.queuedCount();
             if (count > 0) {
                 const double cycleDuration = accumulatedTime; // total cycle elapsed

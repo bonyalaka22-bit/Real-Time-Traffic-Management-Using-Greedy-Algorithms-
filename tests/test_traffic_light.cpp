@@ -87,10 +87,11 @@ void testInvalidScheduleDoesNotMutateIntersection() {
 }
 
 void testRejectsNegativeYellowDuration() {
+    traffic::Intersection intersection;
     bool threw = false;
     try {
         traffic::TrafficLightController::executeCycle(
-            traffic::Intersection{}, traffic::SchedulePlan{}, -1);
+            intersection, traffic::SchedulePlan{}, -1);
     } catch (const std::invalid_argument&) {
         threw = true;
     }
