@@ -171,4 +171,4 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_greedy_scheduler.cpp s
 ./test_greedy_scheduler
 ```
 
-The `TrafficLightController` and `WaitingTimeAnalyzer` still contain their own TODO stubs; this scheduler produces the `SchedulePlan` consumed by those existing integration points but does not implement those separate components.
+The `TrafficLightController` executes the scheduled roads sequentially, displaying all road states at each transition and discharging vehicles according to each phase's allocated green duration and the road's saturation flow. It permits at most one non-RED road at a time, which is conservative because the current road model does not encode compatible turning movements. The `WaitingTimeAnalyzer` remains a separate unfinished component.
